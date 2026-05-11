@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Word Cloud – ลักษณะของสิ่งมีชีวิต</title>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;600;700&family=Mitr:wght@500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3-cloud@1.2.5/build/d3.layout.cloud.js"></script>
+<style>
+  :root {
+    --bg: #060d1a;
+    --surface: rgba(255,255,255,0.04);
+    --text: #e2e8f0;
+    --muted: #4a5568;
+    --accent: #63b3ed;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Sarabun', sans-serif;
+    background: var(--bg);
+    min-height: 100vh;
+    display: flex; flex-direction: column;
+    align-items: center; padding: 2rem 1rem;
+    background-image:
+      radial-gradient(ellipse at 50% 0%, rgba(59,130,246,0.12) 0%, transparent 60%);
+  }
+  header { text-align: center; margin-bottom: 1.5rem; }
+  .title {
+    font-family: 'Mitr', sans-serif;
+    font-size: clamp(1.2rem, 3vw, 1.8rem);
+    font-weight: 600; color: #fff;
+    letter-spacing: 0.02em;
+  }
+  .subtitle { font-size: 0.85rem; color: var(--muted); margin-top: 4px; }
+  .stats {
+    display: flex; gap: 1.5rem; margin: 0.8rem 0;
+    justify-content: center; flex-wrap: wrap;
+  }
+  .stat {
+    background: var(--surface);
+    border: 1px solid rgba(255,255,255,0.07);
+    border-radius: 10px; padding: 8px 20px;
+    text-align: center;
+  }
+  .stat-val {
+    font-family: 'Mitr', sans-serif;
+    font-size: 1.4rem; font-weight: 600; color: var(--accent);
+  }
+  .stat-lbl { font-size: 0.75rem; color: var(--muted); }
+  #cloud-wrap {
+    width: 100%; max-width: 1000px;
+    min-height: 420px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #cloud-wrap svg { width: 100%; }
+  #empty {
+    color: var(--muted); font-size: 1rem; text-align: center;
+    padding: 4rem 0;
+  }
+  .controls {
+    display: flex; gap: 10px; margin-top: 1.5rem; flex-wrap: wrap;
+    justify-content: center;
+  }
+  .btn {
+    padding: 9px 22px; border-radius: 10px;
+    border: 1px solid rgba(255,255,255,0.12);
+    background: rgba(255,255,255,0.05);
+    color: #94a3b8; font-family: 'Sarabun', sans-serif;
+    font-size: 0.85rem; cursor: pointer;
+    transition: background 0.2s, color 0.2s;
+  }
+  .btn:hover { background: rgba(255,255,255,0.1); color: #e2e8f0; }
+  .btn-red { border-color: rgba(239,68,68,0.3); color: #f87171; }
+  .btn-red:hover { background: rgba(239,68,68,0.1); }
+  .live-dot {
+    display: inline-block; width: 8px; height: 8px;
+    border-radius: 50%; background: #34d399;
+    margin-right: 6px;
+    animation: pulse 1.5s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(0.8); }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="title">☁️ ลักษณะของสิ่งมีชีวิต</div>
+  <div class="subtitle"><span class="live-dot"></span>อัปเดตอัตโนมัติแบบ real-time</div>
+  <div class="stats">
+    <div class="stat">
+      <div class="stat-val" id="cnt-students">0</div>
+      <div class="stat-lbl">นักเรียนที่ตอบ</div>
+    </div>
+    <div class="stat">
+      <div class="stat-val" id="cnt-words">0</div>
+      <div class="stat-lbl">คำที่ไม่ซ้ำกัน</div>
+    </div>
+    <div class="stat">
+      <div class="stat-val" id="cnt-top">—</div>
+      <div class="stat-lbl">คำยอดนิยม</div>
+    </div>
+  </div>
+</header>
+
+<div id="cloud-wrap">
+  <div id="empty">รอคำตอบจากนักเรียน...</div>
+</div>
+
+<div class="controls">
+  <button class="btn btn-red" onclick="clearData()">🗑 ล้างข้อมูลทั้งหมด</button>
+</div>
+
+<script type="module">
+  import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm'
+
+  // ===== 🔧 แก้ไข 2 บรรทัดนี้เท่านั้น =====
+  const SUPABASE_URL = 'https://zdzubhypphnqfijpkpwe.supabase.co'       // เช่น https://xxxx.supabase.co
+  const SUPABASE_KEY = 'sb_publishable_2E95rWVIR5CR2QvIh2xoww_lfDUtrD8'  // จาก Project Settings → API → anon public
+  // ==========================================
+
+  const supabase = createClient(SUPABASE_URL, SUPABASE_KEY)
+
+  const COLORS = [
+    "#63b3ed","#68d391","#f6ad55","#fc8181","#b794f4",
+    "#4fd1c5","#f687b3","#76e4f7","#faf089","#a3bffa"
+  ]
+
+  // ── ดึงข้อมูลทั้งหมดและ render ──
+  async function fetchAndRender() {
+    const { data, error } = await supabase
+      .from('answers')
+      .select('a1, a2, a3')
+
+    if (error) { console.error(error); return; }
+
+    const counts = {}
+    const students = data.length
+
+    data.forEach(row => {
+      [row.a1, row.a2, row.a3].forEach(w => {
+        if (w) {
+          const word = w.trim().toLowerCase()
+          counts[word] = (counts[word] || 0) + 1
+        }
+      })
+    })
+
+    renderCloud(counts, students)
+  }
+
+  // ── Real-time subscription ──
+  supabase
+    .channel('answers-changes')
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'answers' },
+      () => fetchAndRender()   // ดึงใหม่ทุกครั้งที่มีการเปลี่ยนแปลง
+    )
+    .subscribe()
+
+  // ── Render Word Cloud ──
+  function renderCloud(counts, students) {
+    const words = Object.entries(counts).map(([text, size]) => ({ text, size }))
+
+    document.getElementById('cnt-students').textContent = students
+    document.getElementById('cnt-words').textContent = words.length
+
+    if (!words.length) {
+      document.getElementById('cloud-wrap').innerHTML =
+        '<div id="empty">รอคำตอบจากนักเรียน...</div>'
+      document.getElementById('cnt-top').textContent = '—'
+      return
+    }
+
+    const sorted = [...words].sort((a, b) => b.size - a.size)
+    document.getElementById('cnt-top').textContent = sorted[0].text
+
+    const maxCount = sorted[0].size
+    words.forEach(w => {
+      w.fontSize = Math.max(18, Math.round((w.size / maxCount) * 90))
+    })
+
+    const wrap = document.getElementById('cloud-wrap')
+    wrap.innerHTML = ''
+    const W = Math.min(wrap.offsetWidth || 900, 1000)
+    const H = Math.max(400, Math.min(520, W * 0.55))
+
+    d3.layout.cloud()
+      .size([W, H])
+      .words(words)
+      .padding(7)
+      .rotate(() => Math.random() > 0.75 ? 90 : 0)
+      .font("Sarabun")
+      .fontSize(d => d.fontSize)
+      .on("end", draw)
+      .start()
+
+    function draw(placed) {
+      const svg = d3.select("#cloud-wrap")
+        .append("svg").attr("viewBox", `0 0 ${W} ${H}`)
+
+      const g = svg.append("g")
+        .attr("transform", `translate(${W / 2},${H / 2})`)
+
+      g.selectAll("text")
+        .data(placed).enter().append("text")
+        .style("font-size", d => d.fontSize + "px")
+        .style("font-family", "Sarabun, sans-serif")
+        .style("font-weight", d => d.fontSize > 40 ? "700" : d.fontSize > 25 ? "600" : "400")
+        .style("fill", (_, i) => COLORS[i % COLORS.length])
+        .style("opacity", 0)
+        .attr("text-anchor", "middle")
+        .attr("transform", d => `translate(${d.x},${d.y}) rotate(${d.rotate})`)
+        .text(d => d.text)
+        .transition().duration(600).delay((_, i) => i * 30)
+        .style("opacity", 1)
+    }
+  }
+
+  // ── ล้างข้อมูล ──
+  window.clearData = async function () {
+    if (!confirm('ต้องการล้างคำตอบทั้งหมดหรือไม่?\nไม่สามารถกู้คืนได้')) return
+
+    const { error } = await supabase
+      .from('answers')
+      .delete()
+      .neq('id', '00000000-0000-0000-0000-000000000000') // ลบทุกแถว
+
+    if (error) {
+      alert('เกิดข้อผิดพลาด: ' + error.message)
+    }
+    // real-time จะ trigger fetchAndRender() ให้อัตโนมัติ
+  }
+
+  // ── โหลดครั้งแรก ──
+  fetchAndRender()
+</script>
+</body>
+</html>
